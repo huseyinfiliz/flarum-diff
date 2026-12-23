@@ -144,13 +144,11 @@ export default class DiffModal extends Modal {
                 ? Button.component(
                     {
                       icon: 'fas fa-reply',
-                      onclick: () => {
+                      onclick: async () => {
                         if (
-                          confirm(
-                            app.translator.trans('huseyinfiliz-diff.forum.confirmRollback', {
+                          await app.confirm({ message: app.translator.trans('huseyinfiliz-diff.forum.confirmRollback', {
                               number: this.attrs.listState.selectedItem.revision(),
-                            })
-                          )
+                            }) })
                         ) {
                           this.loading = true;
                           m.redraw();
@@ -211,8 +209,8 @@ export default class DiffModal extends Modal {
                 ? Button.component(
                     {
                       icon: 'far fa-trash-alt',
-                      onclick: () => {
-                        if (confirm(app.translator.trans('huseyinfiliz-diff.forum.confirmDelete'))) {
+                      onclick: async () => {
+                        if (await app.confirm({ message: app.translator.trans('huseyinfiliz-diff.forum.confirmDelete') })) {
                           this.loading = true;
                           m.redraw();
 
