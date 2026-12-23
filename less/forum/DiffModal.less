@@ -5,7 +5,7 @@
   max-width: 960px;
 
   .Modal-header {
-    text-align: left;
+    text-align: start;
     background: var(--control-bg);
 
     .Avatar {
@@ -31,8 +31,8 @@
   // the "Options" button
   .diffCotrollerDropdown {
     & .Button {
-      padding-left: 20px;
-      padding-right: 20px;
+      padding-inline-start: 20px;
+      padding-inline-end: 20px;
 
       & .Button-icon {
         display: none;
@@ -96,8 +96,8 @@
         & .DiffList-container {
           position: absolute;
           top: 0;
-          left: 0;
-          right: 0;
+          inset-inline-start: 0;
+          inset-inline-end: 0;
           bottom: 0;
         }
 
@@ -109,14 +109,14 @@
 
       // diff container
       &.diff-grid-diff {
-        border-right: 1px solid var(--control-bg);
+        border-inline-end: 1px solid var(--control-bg);
         position: relative;
 
         .diffContents {
           position: absolute;
           top: 0;
-          left: 0;
-          right: 0;
+          inset-inline-start: 0;
+          inset-inline-end: 0;
           bottom: 0;
 
           .diffContainer {
@@ -174,8 +174,8 @@
   .DiffModal-loading {
     position: absolute;
     top: 0;
-    left: 0;
-    right: 0;
+    inset-inline-start: 0;
+    inset-inline-end: 0;
     bottom: 0;
     background: var(--body-bg-fade-90);
     display: -ms-flexbox;
@@ -224,7 +224,7 @@
 
       .change {
         .old {
-          border-left: 3px solid var(--diff-old-version-bg-color-border);
+          border-inline-start: 3px solid var(--diff-old-version-bg-color-border);
           // blank changes will be striped in SideBySide view
           &:not(.none) {
             background: var(--diff-old-version-bg-color);
@@ -232,7 +232,7 @@
         }
 
         .new {
-          border-left: 3px solid var(--diff-new-version-bg-color-border);
+          border-inline-start: 3px solid var(--diff-new-version-bg-color-border);
           // blank changes will be striped in SideBySide view
           &:not(.none) {
             background: var(--diff-new-version-bg-color);
@@ -240,24 +240,24 @@
         }
 
         .rep {
-          border-left: 3px solid var(--diff-change-version-del-color-border);
+          border-inline-start: 3px solid var(--diff-change-version-del-color-border);
           background: var(--body-bg);
         }
 
         .rep-del {
-          border-left: 3px solid var(--diff-change-version-del-color-border);
+          border-inline-start: 3px solid var(--diff-change-version-del-color-border);
           background: var(--diff-change-version-del-color);
         }
 
         .rep-ins {
-          border-left: 3px solid var(--diff-change-version-ins-color-border);
+          border-inline-start: 3px solid var(--diff-change-version-ins-color-border);
           background: var(--diff-change-version-ins-color);
         }
 
         &.change-eq {
           .new,
           .old {
-            border-left: 3px solid var(--diff-info-color-border);
+            border-inline-start: 3px solid var(--diff-info-color-border);
             background: var(--body-bg);
             color: var(--muted-color);
           }
@@ -282,7 +282,7 @@
         .new.none,
         .old.none,
         .rep.none {
-          border-left: 3px solid var(--diff-info-color-border);
+          border-inline-start: 3px solid var(--diff-info-color-border);
         }
       }
     }
@@ -292,7 +292,7 @@
     .diffCotrollerDropdown {
       position: absolute;
       top: 10px;
-      right: 50px;
+      inset-inline-end: 50px;
     }
 
     .diff-grid {
@@ -346,8 +346,8 @@
       -ms-grid-rows: 0.5fr 1.3fr 0.2fr 3fr;
       grid-template-rows: 0.5fr 1.3fr 0.2fr 3fr;
       position: absolute;
-      left: 0;
-      right: 0;
+      inset-inline-start: 0;
+      inset-inline-end: 0;
       bottom: 0;
       top: var(--header-height-phone);
 
@@ -387,7 +387,7 @@
       .Avatar {
         margin-top: 10px;
         // fix for long usernames
-        margin-left: 6px;
+        margin-inline-start: 6px;
       }
     }
   }
