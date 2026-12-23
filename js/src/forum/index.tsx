@@ -10,6 +10,16 @@ export { default as extend } from './extend';
 app.initializers.add('huseyinfiliz-diff', () => {
   addEditReason();
 
+  extend(CommentPost.prototype, 'oninit', function () {
+    this.diffDropdownOpen = false;
+    this.diffListVersion = 0;
+
+    this.subtree.check(
+      () => this.diffDropdownOpen,
+      () => this.diffListVersion
+    );
+  });
+
   extend(CommentPost.prototype, 'headerItems', function (items) {
     const post = this.attrs.post;
 
@@ -19,7 +29,23 @@ app.initializers.add('huseyinfiliz-diff', () => {
         items.remove('edited');
       }
 
-      items.add('edited', <DiffDropdown post={post} label={app.translator.trans('huseyinfiliz-diff.forum.editedText')} helperText={null} />);
+      items.add(
+        'edited',
+        <DiffDropdown
+          post={post}
+          label={app.translator.trans('huseyinfiliz-diff.forum.editedText')}
+          helperText={null}
+          onshow={() => {
+            this.diffDropdownOpen = true;
+          }}
+          onhide={() => {
+            this.diffDropdownOpen = false;
+          }}
+          onStateChange={() => {
+            this.diffListVersion = (this.diffListVersion ?? 0) + 1;
+          }}
+        />
+      );
     }
 
     // Clear cached diffs while the post is being edited.

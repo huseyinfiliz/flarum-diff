@@ -8,6 +8,7 @@ import DiffListState from '../states/DiffListState';
 
 export interface IDiffDropdownAttrs extends IDropdownAttrs {
   post: Post;
+  onStateChange?: () => void;
 }
 
 /**
@@ -34,7 +35,7 @@ export default class DiffDropdown extends Dropdown<IDiffDropdownAttrs> {
     super.oninit(vnode);
 
     this.post = this.attrs.post;
-    this.listState = new DiffListState(this.post, false, false, null);
+    this.listState = new DiffListState(this.post, false, false, null, this.attrs.onStateChange);
   }
 
   getButton(children: Mithril.ChildArray): Mithril.Vnode<Record<string, unknown>, unknown> {

@@ -19,13 +19,15 @@ export default class DiffListState {
   moreResults: boolean;
   selectedItem: Diff | null;
   loading: boolean;
+  onStateChange?: () => void;
 
-  constructor(post: Post, forModal: boolean, moreResults?: boolean, selectedItem: Diff | null = null) {
+  constructor(post: Post, forModal: boolean, moreResults?: boolean, selectedItem: Diff | null = null, onStateChange?: () => void) {
     this.post = post;
     this.forModal = forModal;
     this.moreResults = moreResults || false;
     this.selectedItem = selectedItem;
     this.loading = false;
+    this.onStateChange = onStateChange;
 
     getDiffCache();
   }
@@ -107,6 +109,7 @@ export default class DiffListState {
    * Redraw the list based on parent component.
    */
   redrawList(): void {
+    this.onStateChange?.();
     m.redraw();
   }
 }

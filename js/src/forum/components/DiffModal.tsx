@@ -188,6 +188,7 @@ export default class DiffModal extends Modal<IDiffModalAttrs> {
                           delete getDiffCache()[postId];
                         }
 
+                        listState.redrawList();
                         this.showAlert('success', 'rollback');
                       })
                       .catch(() => {
@@ -229,6 +230,7 @@ export default class DiffModal extends Modal<IDiffModalAttrs> {
                           delete getDiffCache()[postId];
                         }
 
+                        listState.redrawList();
                         this.showAlert('success', 'delete');
                       })
                       .catch(() => {
