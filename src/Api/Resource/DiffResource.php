@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Jfcherng\Diff\Differ;
 use Jfcherng\Diff\Factory\RendererFactory;
+use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Tobyz\JsonApiServer\Context as OriginalContext;
 
@@ -72,13 +73,20 @@ class DiffResource extends AbstractDatabaseResource
                 ->defaultInclude(['actor', 'deletedUser', 'rollbackedUser'])
                 ->defaultSort('-revision')
                 ->before(function (Context $context) {
+                    $this->ensureRequestCache($context);
                     $context->getActor()->assertCan('viewEditHistory');
+                })
+                ->after(function (Context $context, iterable $models) {
+                    $this->ensureRequestCache($context);
+
+                    return $this->preloadIndexData($models);
                 })
                 ->eagerLoad(['actor', 'deletedUser', 'rollbackedUser', 'post']),
 
             Endpoint\Show::make()
                 ->authenticated()
                 ->before(function (Context $context) {
+                    $this->ensureRequestCache($context);
                     $context->getActor()->assertCan('viewEditHistory');
                 }),
 
@@ -141,6 +149,7 @@ class DiffResource extends AbstractDatabaseResource
 
             Schema\Boolean::make('canDeleteEditHistory')
                 ->get(function (Diff $diff, Context $context) {
+                    $this->ensureRequestCache($context);
                     $actor = $context->getActor();
                     $post = $diff->relationLoaded('post') ? $diff->post : $this->getPost($diff->post_id);
                     if (! $post) {
@@ -154,19 +163,39 @@ class DiffResource extends AbstractDatabaseResource
                 }),
 
             Schema\Str::make('inlineHtml')
-                ->get(fn (Diff $diff, Context $context) => $this->getDiffHtml($diff, 'Inline')),
+                ->get(function (Diff $diff, Context $context) {
+                    $this->ensureRequestCache($context);
+
+                    return $this->getDiffHtml($diff, 'Inline');
+                }),
 
             Schema\Str::make('sideBySideHtml')
-                ->get(fn (Diff $diff, Context $context) => $this->getDiffHtml($diff, 'SideBySide')),
+                ->get(function (Diff $diff, Context $context) {
+                    $this->ensureRequestCache($context);
+
+                    return $this->getDiffHtml($diff, 'SideBySide');
+                }),
 
             Schema\Str::make('combinedHtml')
-                ->get(fn (Diff $diff, Context $context) => $this->getDiffHtml($diff, 'Combined')),
+                ->get(function (Diff $diff, Context $context) {
+                    $this->ensureRequestCache($context);
+
+                    return $this->getDiffHtml($diff, 'Combined');
+                }),
 
             Schema\Str::make('previewHtml')
-                ->get(fn (Diff $diff, Context $context) => $this->getPreviewHtml($diff)),
+                ->get(function (Diff $diff, Context $context) {
+                    $this->ensureRequestCache($context);
+
+                    return $this->getPreviewHtml($diff);
+                }),
 
             Schema\Str::make('comparisonBetween')
-                ->get(fn (Diff $diff, Context $context) => $this->getComparisonBetween($diff)),
+                ->get(function (Diff $diff, Context $context) {
+                    $this->ensureRequestCache($context);
+
+                    return $this->getComparisonBetween($diff);
+                }),
 
             Schema\Relationship\ToOne::make('actor')
                 ->includable()
@@ -189,11 +218,101 @@ class DiffResource extends AbstractDatabaseResource
         ];
     }
 
+    protected ?ServerRequestInterface $cachedRequest = null;
     protected array $postsCache = [];
     protected array $maxRevisionsCache = [];
     protected array $compareWithCache = [];
     protected array $oldRevisionContentCache = [];
     protected array $differCache = [];
+
+    protected function ensureRequestCache(Context $context): void
+    {
+        if ($this->cachedRequest !== $context->request) {
+            $this->cachedRequest = $context->request;
+            $this->postsCache = [];
+            $this->maxRevisionsCache = [];
+            $this->compareWithCache = [];
+            $this->oldRevisionContentCache = [];
+            $this->differCache = [];
+        }
+    }
+
+    protected function preloadIndexData(iterable $models): iterable
+    {
+        $diffsById = [];
+        $postIds = [];
+
+        foreach ($models as $diff) {
+            if (! $diff instanceof Diff) {
+                continue;
+            }
+
+            $diffsById[$diff->id] = $diff;
+            $postIds[$diff->post_id] = true;
+        }
+
+        if (empty($postIds)) {
+            return $models;
+        }
+
+        foreach (array_keys($postIds) as $postId) {
+            $this->maxRevisionsCache[$postId] = 0;
+        }
+
+        $rows = Diff::query()
+            ->select(['id', 'post_id', 'revision', 'deleted_at'])
+            ->whereIn('post_id', array_keys($postIds))
+            ->orderBy('post_id')
+            ->orderBy('revision', 'DESC')
+            ->get();
+
+        $nonDeletedByPost = [];
+
+        foreach ($rows as $row) {
+            if ((int) $row->revision > $this->maxRevisionsCache[$row->post_id]) {
+                $this->maxRevisionsCache[$row->post_id] = (int) $row->revision;
+            }
+
+            if ($row->deleted_at === null) {
+                $nonDeletedByPost[$row->post_id][] = $row;
+            }
+        }
+
+        $previousIdByDiff = [];
+        $missingIds = [];
+
+        foreach ($diffsById as $diff) {
+            if ($diff->deleted_at !== null) {
+                continue;
+            }
+
+            $previous = null;
+            foreach ($nonDeletedByPost[$diff->post_id] ?? [] as $candidate) {
+                if ($candidate->revision < $diff->revision) {
+                    $previous = $candidate;
+                    break;
+                }
+            }
+
+            $previousIdByDiff[$diff->id] = $previous?->id;
+
+            if ($previous !== null && ! isset($diffsById[$previous->id])) {
+                $missingIds[$previous->id] = $previous->id;
+            }
+        }
+
+        if (! empty($missingIds)) {
+            foreach (Diff::whereIn('id', array_values($missingIds))->get() as $missingDiff) {
+                $diffsById[$missingDiff->id] = $missingDiff;
+            }
+        }
+
+        foreach ($previousIdByDiff as $diffId => $previousId) {
+            $this->compareWithCache[$diffId] = $previousId === null ? null : ($diffsById[$previousId] ?? null);
+        }
+
+        return $models;
+    }
 
     protected function getPost(int $postId): ?Post
     {

@@ -52,6 +52,17 @@ return [
 
     (new Extend\Settings())
         ->default('huseyinfiliz-diff.showEditReason', '1')
+        ->default('huseyinfiliz-diff.mainPostOnly', '0')
+        ->default('huseyinfiliz-diff.separateBlock', '1')
+        ->default('huseyinfiliz-diff.textFormatting', '1')
+        ->default('huseyinfiliz-diff.detailLevel', 'line')
+        ->default('huseyinfiliz-diff.neighborLines', '2')
+        ->default('huseyinfiliz-diff.mergeThreshold', '0.8')
+        ->default('huseyinfiliz-diff.archiveOlds', '0')
+        ->default('huseyinfiliz-diff.archiveLimit', '15')
+        ->default('huseyinfiliz-diff.archiveSlope', '0.4')
+        ->default('huseyinfiliz-diff.archiveCoefficient', '0')
+        ->default('huseyinfiliz-diff.useCrons', '0')
         ->serializeToForum('showDiffEditReason', 'huseyinfiliz-diff.showEditReason', 'boolVal')
         ->serializeToForum('diffMainPostOnly', 'huseyinfiliz-diff.mainPostOnly', 'boolVal', false)
         ->serializeToForum('textFormattingForDiffPreviews', 'huseyinfiliz-diff.textFormatting', 'boolVal', true),
@@ -100,21 +111,19 @@ return [
                         || ($isSelf && $actor->can('selfRollbackEditHistory'));
                 }),
             Schema\Integer::make('revisionCount')
-                ->get(function ($post) {
+                ->maxRelation('diff', 'revision')
+                ->get(function (Post $post, Context $context) {
                     if (! $post->edited_at) {
                         return 0;
                     }
 
-                    if ($post->relationLoaded('diff')) {
-                        return (int) ($post->diff->max('revision') ?? 0);
+                    $deferred = $context->resource->getValue($post, $context->field, $context);
+
+                    if ($deferred instanceof \Closure) {
+                        return fn () => (int) ($deferred() ?? 0);
                     }
 
-                    static $cache = [];
-                    if (! array_key_exists($post->id, $cache)) {
-                        $cache[$post->id] = (int) Diff::where('post_id', $post->id)->max('revision');
-                    }
-
-                    return $cache[$post->id];
+                    return (int) ($deferred ?? 0);
                 }),
             Schema\Relationship\ToMany::make('diff')
                 ->type('diff')

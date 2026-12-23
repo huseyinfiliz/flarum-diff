@@ -21,13 +21,13 @@ class ArchiveCommand extends Command
         first [y] can be stored as merged & compressed using this command.
         Specify related values from the settings modal.';
 
-    public function handle()
+    public function handle(ArchiveDiffs $job): int
     {
-        /** @var ArchiveDiffs */
-        $job = resolve(ArchiveDiffs::class);
         $time = Carbon::now();
         $this->info("Archive post's revisions {$time}");
 
-        return $job->archiveAll();
+        $job->archiveAll();
+
+        return self::SUCCESS;
     }
 }

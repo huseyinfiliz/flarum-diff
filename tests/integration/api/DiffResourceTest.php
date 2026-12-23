@@ -448,4 +448,176 @@ class DiffResourceTest extends TestCase
 
         $this->assertContains($response->getStatusCode(), [403, 404]);
     }
+
+    public function test_post_list_and_discussion_batch_revision_count_without_n_plus_one()
+    {
+        $this->database()->table('posts')->insert([
+            [
+                'id' => 3,
+                'discussion_id' => 1,
+                'user_id' => 1,
+                'type' => 'comment',
+                'content' => '<t><p>Third post current content</p></t>',
+                'number' => 3,
+                'created_at' => Carbon::now()->subHours(2),
+                'edited_at' => Carbon::now()->subHour(),
+                'edited_user_id' => 1,
+            ],
+            [
+                'id' => 4,
+                'discussion_id' => 1,
+                'user_id' => 1,
+                'type' => 'comment',
+                'content' => '<t><p>Unedited post</p></t>',
+                'number' => 4,
+                'created_at' => Carbon::now()->subHours(2),
+                'edited_at' => null,
+                'edited_user_id' => null,
+            ],
+            [
+                'id' => 5,
+                'discussion_id' => 1,
+                'user_id' => 1,
+                'type' => 'comment',
+                'content' => '<t><p>Fifth post current content</p></t>',
+                'number' => 5,
+                'created_at' => Carbon::now()->subHours(2),
+                'edited_at' => Carbon::now()->subHour(),
+                'edited_user_id' => 1,
+            ],
+        ]);
+        $this->database()->table('post_edit_histories')->insert([
+            ['id' => 5, 'post_id' => 3, 'revision' => 0, 'actor_id' => 1, 'content' => 'Third original', 'created_at' => Carbon::now()->subHours(2)],
+            ['id' => 6, 'post_id' => 3, 'revision' => 1, 'actor_id' => 1, 'content' => 'Third v1', 'created_at' => Carbon::now()->subMinutes(90)],
+            ['id' => 7, 'post_id' => 3, 'revision' => 2, 'actor_id' => 1, 'content' => null, 'created_at' => Carbon::now()->subHour()],
+            ['id' => 8, 'post_id' => 5, 'revision' => 0, 'actor_id' => 1, 'content' => 'Fifth original', 'created_at' => Carbon::now()->subHours(2)],
+            ['id' => 9, 'post_id' => 5, 'revision' => 1, 'actor_id' => 1, 'content' => null, 'created_at' => Carbon::now()->subHour()],
+        ]);
+
+        $database = $this->database();
+        $database->enableQueryLog();
+        $database->flushQueryLog();
+
+        $response = $this->send(
+            $this->request('GET', '/api/posts', ['authenticatedAs' => 2])
+                ->withQueryParams(['filter' => ['id' => '1,3,4,5']])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $body = json_decode((string) $response->getBody(), true);
+        $counts = [];
+        foreach ($body['data'] as $post) {
+            $counts[(int) $post['id']] = $post['attributes']['revisionCount'];
+        }
+        $this->assertSame([1 => 1, 3 => 2, 4 => 0, 5 => 1], $counts);
+
+        $diffQueries = array_filter(
+            $database->getQueryLog(),
+            fn (array $entry) => str_contains($entry['query'], 'post_edit_histories')
+        );
+        $this->assertCount(1, $diffQueries);
+
+        $database->flushQueryLog();
+
+        $discussionResponse = $this->send(
+            $this->request('GET', '/api/discussions/1', ['authenticatedAs' => 2])
+                ->withQueryParams(['include' => 'firstPost'])
+        );
+
+        $this->assertEquals(200, $discussionResponse->getStatusCode());
+        $discussionBody = json_decode((string) $discussionResponse->getBody(), true);
+        $discussionCounts = [];
+        foreach ($discussionBody['included'] ?? [] as $resource) {
+            if ($resource['type'] === 'posts') {
+                $discussionCounts[(int) $resource['id']] = $resource['attributes']['revisionCount'];
+            }
+        }
+        $this->assertSame([1 => 1], $discussionCounts);
+
+        $discussionDiffQueries = array_filter(
+            $database->getQueryLog(),
+            fn (array $entry) => str_contains($entry['query'], 'post_edit_histories')
+        );
+        $this->assertCount(1, $discussionDiffQueries);
+    }
+
+    public function test_diff_index_preloads_comparisons_without_n_plus_one()
+    {
+        $this->database()->table('post_edit_histories')->where('id', 2)->update([
+            'content' => 'Public post v1 content',
+        ]);
+        $this->database()->table('post_edit_histories')->insert([
+            [
+                'id' => 10,
+                'post_id' => 1,
+                'revision' => 2,
+                'actor_id' => 1,
+                'content' => null,
+                'deleted_at' => Carbon::now()->subMinutes(50),
+                'deleted_user_id' => 1,
+                'created_at' => Carbon::now()->subMinutes(50),
+            ],
+            [
+                'id' => 11,
+                'post_id' => 1,
+                'revision' => 3,
+                'actor_id' => 1,
+                'content' => 'Public post v3 content',
+                'deleted_at' => null,
+                'deleted_user_id' => null,
+                'created_at' => Carbon::now()->subMinutes(40),
+            ],
+            [
+                'id' => 12,
+                'post_id' => 1,
+                'revision' => 4,
+                'actor_id' => 1,
+                'content' => null,
+                'deleted_at' => null,
+                'deleted_user_id' => null,
+                'created_at' => Carbon::now()->subMinutes(30),
+            ],
+        ]);
+
+        $database = $this->database();
+        $database->enableQueryLog();
+        $database->flushQueryLog();
+
+        // Paginate across the deleted revision boundary so revision 3 must resolve revision 1 from DB.
+        $response = $this->send(
+            $this->request('GET', '/api/diff', ['authenticatedAs' => 2])
+                ->withQueryParams([
+                    'filter' => ['post_id' => 1],
+                    'page' => ['limit' => 2],
+                ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $body = json_decode((string) $response->getBody(), true);
+        $this->assertCount(2, $body['data']);
+
+        $byRevision = [];
+        foreach ($body['data'] as $item) {
+            $byRevision[$item['attributes']['revision']] = $item['attributes'];
+        }
+
+        // Revision 4 compares against revision 3 (present on the same page).
+        $comparison4 = json_decode($byRevision[4]['comparisonBetween'], true);
+        $this->assertSame(4, $comparison4['new']['revision']);
+        $this->assertSame(3, $comparison4['old']['revision']);
+        $this->assertStringContainsString('Public post v3 content', strip_tags($byRevision[4]['inlineHtml']));
+
+        // Revision 3 skips deleted revision 2 and compares against revision 1 (off-page).
+        $comparison3 = json_decode($byRevision[3]['comparisonBetween'], true);
+        $this->assertSame(3, $comparison3['new']['revision']);
+        $this->assertSame(1, $comparison3['old']['revision']);
+        $this->assertStringContainsString('Public post v1 content', strip_tags($byRevision[3]['inlineHtml']));
+
+        // Expect: count/paginate queries from searcher + 1 metadata query + 1 missing-rows query (no per-item lookup).
+        $historySelects = array_filter(
+            $database->getQueryLog(),
+            fn (array $entry) => str_contains($entry['query'], 'post_edit_histories')
+        );
+        $this->assertLessThanOrEqual(4, count($historySelects));
+    }
 }

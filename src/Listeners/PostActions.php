@@ -83,12 +83,12 @@ class PostActions
             }
         }
 
-        $archiveOlds = $this->settings->get(
+        $archiveOlds = (bool) $this->settings->get(
             'huseyinfiliz-diff.archiveOlds',
             false
         );
 
-        $useCrons = $this->settings->get(
+        $useCrons = (bool) $this->settings->get(
             'huseyinfiliz-diff.useCrons',
             false
         );
